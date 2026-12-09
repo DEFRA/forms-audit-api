@@ -1,3 +1,5 @@
+import os from 'node:os'
+
 import { MongoClient } from 'mongodb'
 
 import { config } from '~/src/config/index.js'
@@ -32,6 +34,9 @@ export async function prepareDb(logger) {
     /** @type {any} */ ({
       retryWrites: false,
       readPreference: 'primary',
+      // Supply Node's os module rather than letting the driver load it with a
+      // dynamic import(), which Jest's module sandbox cannot run
+      runtimeAdapters: { os },
       // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- secureContext can be undefined in non-production
       ...(isSecureContextEnabled && secureContext && { secureContext })
     })
@@ -42,7 +47,7 @@ export async function prepareDb(logger) {
   // Ensure db indexes
   const coll = db.collection(AUDIT_RECORDS_COLLECTION_NAME)
 
-  await coll.createIndex({ messageId: 1 }, { unique: true })
+  await coll.createIndex({ messageId: 1 }, { unique: true }, {})
   await coll.createIndex({ entityId: 1, createdAt: -1 })
   await coll.createIndex({ type: 1, createdAt: -1 })
 

@@ -66,8 +66,15 @@ export const buildMockCollection = () => {
     get dbName() {
       return ''
     },
+    get db() {
+      return /** @type {Db} */ ({})
+    },
     get timeoutMS() {
       return undefined
     }
   }
 }
+
+/**
+ * @import { Db } from 'mongodb'
+ */
