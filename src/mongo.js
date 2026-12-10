@@ -47,7 +47,7 @@ export async function prepareDb(logger) {
   // Ensure db indexes
   const coll = db.collection(AUDIT_RECORDS_COLLECTION_NAME)
 
-  await coll.createIndex({ messageId: 1 }, { unique: true }, {})
+  await coll.createIndex({ messageId: 1 }, { unique: true }, undefined)
   await coll.createIndex({ entityId: 1, createdAt: -1 })
   await coll.createIndex({ type: 1, createdAt: -1 })
 
