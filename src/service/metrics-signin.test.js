@@ -87,6 +87,14 @@ describe('metrics-signin', () => {
         [
           AuditEventMessageType.IDENTITY_PHONE_NUMBER_UPDATED,
           SigninMetricName.PhoneNumberUpdate
+        ],
+        [
+          AuditEventMessageType.IDENTITY_ACCOUNT_RECOVERED,
+          SigninMetricName.AccountRecoveryJourney
+        ],
+        [
+          AuditEventMessageType.IDENTITY_RECOVERY_DETAILS_NOT_MATCHED,
+          SigninMetricName.AccountRecoveryDetailsNotMatched
         ]
       ]
 
