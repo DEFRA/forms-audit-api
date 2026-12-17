@@ -71,6 +71,18 @@ export async function collectSigninMetricsFromAudit(reportingDate, session) {
     reportingDate,
     session
   )
+  await collectFunctionalAreaMetricsFromAuditByType(
+    AuditEventMessageType.IDENTITY_ACCOUNT_RECOVERED,
+    SigninMetricName.AccountRecoveryJourney,
+    reportingDate,
+    session
+  )
+  await collectFunctionalAreaMetricsFromAuditByType(
+    AuditEventMessageType.IDENTITY_RECOVERY_DETAILS_NOT_MATCHED,
+    SigninMetricName.AccountRecoveryDetailsNotMatched,
+    reportingDate,
+    session
+  )
 }
 
 /**
