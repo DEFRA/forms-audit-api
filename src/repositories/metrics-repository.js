@@ -599,5 +599,5 @@ export async function getFunctionalAreaMetricFromPreviousDay(
 /**
  * @import { ClientSession, Collection, Filter, FindCursor, WithId, WithoutId } from 'mongodb'
  * @import { FormOverviewMetric, FormTimelineMetric, FormTotalsMetric, FormDrilldownMetric, FunctionalAreaTotalsMetric, FunctionalAreaType, FunctionalAreaTimelineMetric } from '@defra/forms-model'
- * @import { FilterCriteria } from '~/src/service/metrics.js'
+ * @import { FilterCriteria } from '~/src/service/metrics-report.js'
  */

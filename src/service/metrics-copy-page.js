@@ -4,7 +4,7 @@ import {
   FormDefinitionRequestType
 } from '@defra/forms-model'
 
-import { collectFunctionalAreaMetricsFromAuditByType } from '~/src/service/metrics-helper.js'
+import { collectFunctionalAreaMetricsFromAuditByType } from '~/src/service/metrics-functional-area.js'
 
 export const allowedCopyPageMetricNames = Object.values(CopyPageMetricName)
 

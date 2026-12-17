@@ -20,27 +20,31 @@ import {
   getFunctionalAreaMetricTotals
 } from '~/src/repositories/metrics-repository.js'
 import {
-  CalculationTypes,
   applySubmissionCountsForFunctionalArea,
-  calcAverages,
   collectFunctionalAreaMetricsFromAuditByType,
+  generateFunctionalAreaReport,
+  recalcFunctionalAreaMetrics
+} from '~/src/service/metrics-functional-area.js'
+import {
+  CalculationTypes,
+  calcAverages,
   constructPeriodTimeslots,
   createFormMap,
   formatDateOnly,
-  generateFunctionalAreaReport,
   getMetricCalcType,
+  isCountedPerForm,
+  isDraftSubmission,
+  isLiveSubmission,
+  setTimeOnDate
+} from '~/src/service/metrics-helper.js'
+import {
   handleAllTimeslots,
   handleDraftSubmissions,
   handleLiveSubmissions,
   handleMetricValue,
   handleTimeslot,
-  isCountedPerForm,
-  isDraftSubmission,
-  isLiveSubmission,
-  recalcFunctionalAreaMetrics,
-  setTimeOnDate,
   updateMetricTotal
-} from '~/src/service/metrics-helper.js'
+} from '~/src/service/metrics-totals.js'
 
 jest.mock('~/src/repositories/audit-record-repository.js')
 jest.mock('~/src/repositories/metrics-func-area-repository.js')

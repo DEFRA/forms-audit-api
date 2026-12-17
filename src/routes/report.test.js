@@ -1,17 +1,18 @@
 import { createServer } from '~/src/api/server.js'
-import { generateFunctionalAreaReport } from '~/src/service/metrics-helper.js'
+import { generateFunctionalAreaReport } from '~/src/service/metrics-functional-area.js'
 import { runMetricsCollectionJob } from '~/src/service/metrics-job.js'
-import { generateSubmissionsReport } from '~/src/service/metrics-submissions.js'
 import {
   generateDrilldownReport,
   generateReport,
   generateReportForForm
-} from '~/src/service/metrics.js'
+} from '~/src/service/metrics-report.js'
+import { generateSubmissionsReport } from '~/src/service/metrics-submissions.js'
 import { authSuperAdmin as auth } from '~/test/fixtures/auth.js'
 
 jest.mock('~/src/service/metrics.js')
-jest.mock('~/src/service/metrics-helper.js')
+jest.mock('~/src/service/metrics-functional-area.js')
 jest.mock('~/src/service/metrics-job.js')
+jest.mock('~/src/service/metrics-report.js')
 jest.mock('~/src/service/metrics-submissions.js')
 jest.mock('~/src/mongo.js')
 jest.mock('~/src/plugins/audit-cache.js')

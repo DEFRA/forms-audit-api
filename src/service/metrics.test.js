@@ -25,24 +25,25 @@ import {
   saveFormTimelineMetrics
 } from '~/src/repositories/metrics-repository.js'
 import {
-  setMetricTotal,
-  updateMetricAverage,
-  updateMetricTotal
-} from '~/src/service/metrics-helper.js'
+  collectManagerOverviewMetrics,
+  collectTimelineMetrics,
+  collectTimelineMetricsFromAudit,
+  getOverviewMetricsForForms
+} from '~/src/service/metrics-collector.js'
 import { runMetricsCollectionJob } from '~/src/service/metrics-job.js'
 import {
   applyExtraColumns,
-  clearMetricsDatabase,
-  collectManagerOverviewMetrics,
-  collectMetrics,
-  collectTimelineMetrics,
-  collectTimelineMetricsFromAudit,
   generateDrilldownReport,
   generateReport,
   generateReportForForm,
-  getOverviewMetricsForForms,
   recalcFormMetrics
-} from '~/src/service/metrics.js'
+} from '~/src/service/metrics-report.js'
+import {
+  setMetricTotal,
+  updateMetricAverage,
+  updateMetricTotal
+} from '~/src/service/metrics-totals.js'
+import { clearMetricsDatabase, collectMetrics } from '~/src/service/metrics.js'
 
 jest.mock('~/src/lib/fetch.js')
 jest.mock('~/src/repositories/metrics-repository.js')
