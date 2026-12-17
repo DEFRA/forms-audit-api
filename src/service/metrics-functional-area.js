@@ -122,6 +122,8 @@ async function processSnapshotMetric(
         currentFormSet.delete(formId)
       } else if (metricValue === 1) {
         currentFormSet.add(formId)
+      } else {
+        // Do nothing - to keep Sonar happy
       }
     }
   }

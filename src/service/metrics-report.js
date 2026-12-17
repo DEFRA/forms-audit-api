@@ -36,6 +36,21 @@ import {
  * @property {string} [language] - optional language used at the point of submission
  */
 
+const allowedMetricNames = new Set(Object.values(FormMetricName))
+
+/**
+ * @param {WithId<FormTimelineMetric>} metric
+ * @param { string | undefined } language
+ * @returns {boolean}
+ */
+function shouldSkip(metric, language) {
+  return (
+    (metric.metricName === FormMetricName.FormsInDraft &&
+      language !== metric.language) ||
+    !allowedMetricNames.has(metric.metricName)
+  )
+}
+
 /**
  * Update metric totals by summing metrics within given windows
  * @param {Date} reportingDate
@@ -72,19 +87,13 @@ export async function recalcFormMetrics(
   /** @type { Date | undefined } */
   let earliestDataDate
 
-  const allowedMetricNames = new Set(Object.values(FormMetricName))
-
   const metricCursor = getFormMetricsCursor(formId, language, session)
 
   for await (const metric of metricCursor) {
     // FormsInDraft needs special attention since the cursor will return values from 'all' and other languages (e.g. Welsh),
     // therefore the totals must only use the relevant value for the language (or no language)
     // Also skip metrics that aren't form metrics
-    if (
-      (metric.metricName === FormMetricName.FormsInDraft &&
-        language !== metric.language) ||
-      !allowedMetricNames.has(metric.metricName)
-    ) {
+    if (shouldSkip(metric, language)) {
       continue
     }
 
@@ -265,6 +274,6 @@ function getFormMetricsCursor(formId, language, session) {
 }
 
 /**
- * @import { ClientSession } from 'mongodb'
- * @import { FormOverviewMetric, FormTotalsMetric } from '@defra/forms-model'
+ * @import { ClientSession, WithId } from 'mongodb'
+ * @import { FormOverviewMetric, FormTimelineMetric, FormTotalsMetric } from '@defra/forms-model'
  */
