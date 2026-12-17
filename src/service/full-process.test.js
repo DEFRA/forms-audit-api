@@ -3,8 +3,9 @@ import {
   getJsonFromSubmissions
 } from '~/src/service/metrics-call-wrapper.js'
 import { runMetricsCollectionJob } from '~/src/service/metrics-job.js'
+import { generateReport } from '~/src/service/metrics-report.js'
 import { generateSubmissionsReport } from '~/src/service/metrics-submissions.js'
-import { clearMetricsDatabase, generateReport } from '~/src/service/metrics.js'
+import { clearMetricsDatabase } from '~/src/service/metrics.js'
 import {
   buildMockManagerData,
   buildMockSubmissionData

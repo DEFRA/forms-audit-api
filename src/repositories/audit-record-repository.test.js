@@ -1,6 +1,7 @@
 import {
   AuditEventMessageCategory,
-  AuditEventMessageType
+  AuditEventMessageType,
+  FormDefinitionRequestType
 } from '@defra/forms-model'
 import Boom from '@hapi/boom'
 import { ObjectId } from 'mongodb'
@@ -503,6 +504,7 @@ describe('audit-record-repository', () => {
       const testDate = new Date('2026-04-01')
       getAuditRecordsOfType(
         AuditEventMessageType.FORM_CREATED,
+        undefined,
         testDate,
         undefined,
         mockSession
@@ -519,6 +521,31 @@ describe('audit-record-repository', () => {
       )
     })
 
+    it('should filter by request type when provided', () => {
+      mockCollection.find.mockReturnValueOnce({
+        sort: () => []
+      })
+      const testDate = new Date('2026-04-01')
+      getAuditRecordsOfType(
+        AuditEventMessageType.FORM_UPDATED,
+        FormDefinitionRequestType.COPY_PAGE,
+        testDate,
+        undefined,
+        mockSession
+      )
+      expect(mockCollection.find).toHaveBeenCalledWith(
+        {
+          createdAt: {
+            $gte: new Date('2026-04-01T00:00:00.000Z'),
+            $lte: new Date('2026-04-01T23:59:59.999Z')
+          },
+          type: 'FORM_UPDATED',
+          'data.requestType': 'COPY_PAGE'
+        },
+        { session: {} }
+      )
+    })
+
     it('should throw if error', () => {
       mockCollection.find.mockReturnValueOnce({
         sort: () => {
@@ -529,6 +556,7 @@ describe('audit-record-repository', () => {
       expect(() =>
         getAuditRecordsOfType(
           AuditEventMessageType.FORM_CREATED,
+          undefined,
           testDate,
           undefined,
           mockSession

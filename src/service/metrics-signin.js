@@ -12,14 +12,14 @@ import {
   getAllTimelineMetrics,
   getFunctionalAreaMetricTotals
 } from '~/src/repositories/metrics-repository.js'
+import { collectFunctionalAreaMetricsFromAuditByType } from '~/src/service/metrics-functional-area.js'
 import {
   CalculationTypes,
   calcAverages,
-  collectFunctionalAreaMetricsFromAuditByType,
   constructPeriodTimeslots,
-  emptyFunctionalAreaMetrics,
-  handleAllTimeslots
+  emptyFunctionalAreaMetrics
 } from '~/src/service/metrics-helper.js'
+import { handleAllTimeslots } from '~/src/service/metrics-totals.js'
 
 export const allowedSigninMetricNames = Object.values(SigninMetricName)
 

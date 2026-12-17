@@ -19,19 +19,17 @@ import {
 } from '~/src/mongo.js'
 import { saveFunctionalAreaTimelineMetrics } from '~/src/repositories/metrics-func-area-repository.js'
 import { saveFormTimelineMetrics } from '~/src/repositories/metrics-repository.js'
+import { collectTimelineMetricsFromAudit } from '~/src/service/metrics-collector.js'
 import {
   allowedCopyAnswersMetricNames,
   collectCopyAnswersMetricsFromAudit
 } from '~/src/service/metrics-copy-answers.js'
-import { recalcFunctionalAreaMetrics } from '~/src/service/metrics-helper.js'
+import { recalcFunctionalAreaMetrics } from '~/src/service/metrics-functional-area.js'
+import { recalcFormMetrics } from '~/src/service/metrics-report.js'
 import {
   collectSigninMetricsFromAudit,
   recalcSigninMetrics
 } from '~/src/service/metrics-signin.js'
-import {
-  collectTimelineMetricsFromAudit,
-  recalcFormMetrics
-} from '~/src/service/metrics.js'
 
 describe('metrics reporting periods with MongoDB', () => {
   /** @type {MongoMemoryServer | undefined} */

@@ -116,6 +116,7 @@ export async function getConsolidatedAuditRecords(filter, pagination) {
 /**
  * Retrieve all the audit records of the particular type, from the specified date
  * @param {AuditEventMessageType} type
+ * @param { FormDefinitionRequestType | undefined } requestType
  * @param {Date} reportDate
  * @param { Set<string> | undefined } formIdSet - optional list of form ids for restriction
  * @param {ClientSession} session
@@ -124,6 +125,7 @@ export async function getConsolidatedAuditRecords(filter, pagination) {
  */
 export function getAuditRecordsOfType(
   type,
+  requestType,
   reportDate,
   formIdSet,
   session,
@@ -145,6 +147,7 @@ export function getAuditRecordsOfType(
         .find(
           {
             type,
+            ...(requestType ? { 'data.requestType': requestType } : undefined),
             createdAt: {
               $gte: new Date(startOfDay),
               $lte: new Date(endOfDay)
@@ -189,7 +192,7 @@ export async function createAuditRecord(auditRecordInput, session) {
 }
 
 /**
- * @import { AuditEventMessageType, AuditRecordInput, PaginationOptions } from '@defra/forms-model'
+ * @import { AuditEventMessageType, AuditRecordInput, FormDefinitionRequestType, PaginationOptions } from '@defra/forms-model'
  * @import { ClientSession, Collection, Filter, FindCursor, WithId, Sort } from 'mongodb'
  * @import { ConsolidatedAuditResult, FacetResult } from '~/src/repositories/aggregation/types.js'
  */

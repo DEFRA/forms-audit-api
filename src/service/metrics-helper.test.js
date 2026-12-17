@@ -1,12 +1,14 @@
 import {
   AuditEventMessageType,
   CopyAnswersMetricName,
+  CopyPageMetricName,
   FormMetricName,
   FormMetricType,
   FormStatus,
   FunctionalAreaType,
   SigninMetricName
 } from '@defra/forms-model'
+import { ObjectId } from 'mongodb'
 
 import { client } from '~/src/mongo.js'
 import { getAuditRecordsOfType } from '~/src/repositories/audit-record-repository.js'
@@ -18,25 +20,31 @@ import {
   getFunctionalAreaMetricTotals
 } from '~/src/repositories/metrics-repository.js'
 import {
-  CalculationTypes,
   applySubmissionCountsForFunctionalArea,
-  calcAverages,
   collectFunctionalAreaMetricsFromAuditByType,
+  generateFunctionalAreaReport,
+  recalcFunctionalAreaMetrics
+} from '~/src/service/metrics-functional-area.js'
+import {
+  CalculationTypes,
+  calcAverages,
   constructPeriodTimeslots,
   createFormMap,
   formatDateOnly,
-  generateFunctionalAreaReport,
   getMetricCalcType,
+  isCountedPerForm,
+  isDraftSubmission,
+  isLiveSubmission,
+  setTimeOnDate
+} from '~/src/service/metrics-helper.js'
+import {
   handleAllTimeslots,
   handleDraftSubmissions,
   handleLiveSubmissions,
   handleMetricValue,
   handleTimeslot,
-  isDraftSubmission,
-  isLiveSubmission,
-  recalcFunctionalAreaMetrics,
-  setTimeOnDate
-} from '~/src/service/metrics-helper.js'
+  updateMetricTotal
+} from '~/src/service/metrics-totals.js'
 
 jest.mock('~/src/repositories/audit-record-repository.js')
 jest.mock('~/src/repositories/metrics-func-area-repository.js')
@@ -522,6 +530,7 @@ describe('metrics-helper', () => {
 
       expect(getAuditRecordsOfType).toHaveBeenCalledWith(
         AuditEventMessageType.IDENTITY_REGISTRATION,
+        undefined,
         createdAt,
         undefined,
         session,
@@ -627,6 +636,87 @@ describe('metrics-helper', () => {
   })
 
   describe('recalcFunctionalAreaMetrics', () => {
+    it('counts copy page events per form for the last 7 days, last 30 days and all time', async () => {
+      const metricName = CopyPageMetricName.CopyPage
+      const cursor = /** @type {FindCursor<WithId<FormTimelineMetric>>} */ (
+        /** @type {unknown} */ (
+          createAsyncIterator([
+            {
+              metricName,
+              formId: 'form-a',
+              metricValue: 1,
+              createdAt: new Date('2026-03-01T10:00:00Z')
+            },
+            {
+              metricName,
+              formId: 'form-a',
+              metricValue: 1,
+              createdAt: new Date('2026-04-20T10:00:00Z')
+            },
+            {
+              metricName,
+              formId: 'form-b',
+              metricValue: 1,
+              createdAt: new Date('2026-05-08T10:00:00Z')
+            },
+            {
+              metricName,
+              formId: 'form-a',
+              metricValue: 1,
+              createdAt: new Date('2026-05-09T10:00:00Z')
+            }
+          ])
+        )
+      )
+      jest.mocked(getAllTimelineMetrics).mockReturnValue(cursor)
+
+      const totals = await recalcFunctionalAreaMetrics(
+        new Date('2026-05-10T12:00:00.000Z'),
+        FunctionalAreaType.CopyPage,
+        Object.values(CopyPageMetricName),
+        session
+      )
+
+      expect(totals.last7Days?.[metricName]).toEqual({
+        count: 2,
+        countsPerForm: { 'form-a': 1, 'form-b': 1 }
+      })
+      expect(totals.last30Days?.[metricName]).toEqual({
+        count: 3,
+        countsPerForm: { 'form-a': 2, 'form-b': 1 }
+      })
+      expect(totals.allTime?.[metricName]).toEqual({
+        count: 4,
+        countsPerForm: { 'form-a': 3, 'form-b': 1 }
+      })
+    })
+
+    it('does not add per-form counts for metrics that are not counted per form', async () => {
+      const cursor = /** @type {FindCursor<WithId<FormTimelineMetric>>} */ (
+        /** @type {unknown} */ (
+          createAsyncIterator([
+            {
+              metricName: SigninMetricName.Registration,
+              metricValue: 1,
+              createdAt: new Date('2026-05-08T10:00:00.000Z')
+            }
+          ])
+        )
+      )
+      jest.mocked(getAllTimelineMetrics).mockReturnValue(cursor)
+
+      const totals = await recalcFunctionalAreaMetrics(
+        new Date('2026-05-10T12:00:00.000Z'),
+        FunctionalAreaType.Signin,
+        Object.values(SigninMetricName),
+        session
+      )
+
+      expect(totals.last7Days?.[SigninMetricName.Registration]).toEqual({
+        count: 1
+      })
+    })
+
     it('uses the latest snapshot in each period even when metrics arrive out of order', async () => {
       const metricName = CopyAnswersMetricName.CopyAnswersForm
       const cursor = createAsyncIterator([
@@ -925,6 +1015,30 @@ describe('metrics-helper', () => {
     })
   })
 
+  describe('isCountedPerForm', () => {
+    it('is true for copy page and false for other metrics', () => {
+      expect(isCountedPerForm(CopyPageMetricName.CopyPage)).toBe(true)
+      expect(isCountedPerForm(SigninMetricName.Registration)).toBe(false)
+    })
+  })
+
+  describe('updateMetricTotal per-form counts', () => {
+    it('does not add per-form counts for a metric without a form id', () => {
+      /** @type {Record<string, { count?: number, countsPerForm?: Record<string, number> }>} */
+      const period = {}
+      updateMetricTotal(
+        /** @type {FormTimelineMetric} */ (
+          /** @type {unknown} */ ({
+            metricName: CopyPageMetricName.CopyPage,
+            metricValue: 1
+          })
+        ),
+        period
+      )
+      expect(period).toEqual({ [CopyPageMetricName.CopyPage]: { count: 1 } })
+    })
+  })
+
   describe('generateFunctionalAreaReport', () => {
     const totals = /** @type {FunctionalAreaTotalsMetric} */ ({
       type: FormMetricType.FunctionalAreaTotalsMetric,
@@ -982,6 +1096,167 @@ describe('metrics-helper', () => {
         ]
       })
       expect(session.endSession).toHaveBeenCalled()
+    })
+
+    it('returns copy page counts per form under each period of the totals', async () => {
+      const overview = [
+        {
+          formId: 'form-a',
+          formStatus: FormStatus.Live,
+          summaryMetrics: { name: 'Form A' },
+          featureMetrics: { features: {} }
+        },
+        {
+          formId: 'form-b',
+          formStatus: FormStatus.Draft,
+          summaryMetrics: { name: 'Form B' },
+          featureMetrics: { features: {} }
+        }
+      ]
+      const copyPage = CopyPageMetricName.CopyPage
+      const storedTotals = /** @type {WithId<FunctionalAreaTotalsMetric>} */ (
+        /** @type {unknown} */ ({
+          _id: new ObjectId(),
+          type: FormMetricType.FunctionalAreaTotalsMetric,
+          area: FunctionalAreaType.CopyPage,
+          earliestDate: new Date('2025-12-01'),
+          updatedAt: new Date('2026-05-01T10:00:00.000Z'),
+          last7Days: {
+            [copyPage]: { count: 1, countsPerForm: { 'form-b': 1 } }
+          },
+          prev7Days: {},
+          last30Days: {
+            [copyPage]: {
+              count: 3,
+              countsPerForm: { 'form-a': 1, 'form-b': 2 }
+            }
+          },
+          allTime: {
+            [copyPage]: {
+              count: 8,
+              countsPerForm: { 'form-a': 5, 'form-b': 2, 'form-deleted': 1 }
+            }
+          },
+          liveSubmissions: {},
+          draftSubmissions: {}
+        })
+      )
+      jest.mocked(getFunctionalAreaMetricTotals).mockResolvedValue(storedTotals)
+      jest
+        .mocked(getAllOverviewMetrics)
+        // @ts-expect-error - minimal cursor mock
+        .mockReturnValue({ toArray: jest.fn().mockResolvedValue(overview) })
+
+      const report = await generateFunctionalAreaReport(
+        FunctionalAreaType.CopyPage
+      )
+
+      expect(report).toEqual({
+        totals: storedTotals,
+        overview: [
+          {
+            featureMetrics: overview[0].featureMetrics,
+            summaryMetrics: overview[0].summaryMetrics,
+            formId: 'form-a',
+            formName: 'Form A',
+            formStatus: FormStatus.Live,
+            submissionsCount: 0
+          },
+          {
+            featureMetrics: overview[1].featureMetrics,
+            summaryMetrics: overview[1].summaryMetrics,
+            formId: 'form-b',
+            formName: 'Form B',
+            formStatus: FormStatus.Draft,
+            submissionsCount: 0
+          }
+        ]
+      })
+      expect(report).not.toHaveProperty('formCounts')
+      expect(report.totals.last30Days?.[copyPage].countsPerForm).toEqual({
+        'form-a': 1,
+        'form-b': 2
+      })
+    })
+
+    it('includes copy page forms not used in any period and keeps one record per form', async () => {
+      const overview = [
+        {
+          formId: 'form-a',
+          formStatus: FormStatus.Draft,
+          summaryMetrics: { name: 'Form A (draft)' },
+          featureMetrics: { features: {} }
+        },
+        {
+          formId: 'form-a',
+          formStatus: FormStatus.Live,
+          summaryMetrics: { name: 'Form A (live)' },
+          featureMetrics: { features: {} }
+        },
+        {
+          formId: 'form-unused',
+          formStatus: FormStatus.Live,
+          summaryMetrics: { name: 'Unused form' },
+          featureMetrics: { features: { 'Copy page': true } }
+        }
+      ]
+      const storedTotals = /** @type {WithId<FunctionalAreaTotalsMetric>} */ (
+        /** @type {unknown} */ ({
+          _id: new ObjectId(),
+          type: FormMetricType.FunctionalAreaTotalsMetric,
+          area: FunctionalAreaType.CopyPage,
+          earliestDate: new Date('2025-12-01'),
+          updatedAt: new Date('2026-05-01T10:00:00.000Z'),
+          allTime: {
+            [CopyPageMetricName.CopyPage]: {
+              count: 2,
+              countsPerForm: { 'form-a': 2 }
+            }
+          }
+        })
+      )
+      jest.mocked(getFunctionalAreaMetricTotals).mockResolvedValue(storedTotals)
+      jest
+        .mocked(getAllOverviewMetrics)
+        // @ts-expect-error - minimal cursor mock
+        .mockReturnValue({ toArray: jest.fn().mockResolvedValue(overview) })
+
+      const report = await generateFunctionalAreaReport(
+        FunctionalAreaType.CopyPage
+      )
+
+      expect(report.overview).toHaveLength(1)
+      expect(report.overview[0]).toMatchObject({
+        formId: 'form-a',
+        formName: 'Form A (draft)',
+        formStatus: FormStatus.Draft
+      })
+    })
+
+    it('returns no copy page forms when there are no copy page counts', async () => {
+      jest
+        .mocked(getFunctionalAreaMetricTotals)
+        // @ts-expect-error - mocked metric omits Mongo's _id
+        .mockResolvedValue({ ...totals, area: FunctionalAreaType.CopyPage })
+      jest
+        .mocked(getAllOverviewMetrics)
+        // @ts-expect-error - minimal cursor mock
+        .mockReturnValue({
+          toArray: jest.fn().mockResolvedValue([
+            {
+              formId: 'copy-form',
+              formStatus: FormStatus.Live,
+              summaryMetrics: { name: 'Copy form' },
+              featureMetrics: { features: {} }
+            }
+          ])
+        })
+
+      const report = await generateFunctionalAreaReport(
+        FunctionalAreaType.CopyPage
+      )
+
+      expect(report.overview).toEqual([])
     })
 
     it('ends the session when loading functional-area totals fails', async () => {
