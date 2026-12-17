@@ -134,6 +134,15 @@ export async function collectTimelineMetrics(
 }
 
 /**
+ * @typedef {object} AuditCollectionContext
+ * @property {Date} reportingDate - the day being collected
+ * @property { string | undefined } language - optional to restrict records to only that language
+ * @property { Partial<Pick<FormTimelineMetric, 'language'>> } languageProp - language property to add to each metric
+ * @property {{ draftIds?: Set<string>, liveIds?: Set<string>} | undefined } languageFormIds - optional list of form ids for restriction
+ * @property {ClientSession} session - the database session
+ */
+
+/**
  * Collect timeline metrics from audit events
  * @param {Date} reportingDate
  * @param { string | undefined } language - optional to restrict records to only that language
@@ -146,108 +155,143 @@ export async function collectTimelineMetricsFromAudit(
   languageFormIds,
   session
 ) {
-  const languageProp = getLanguageFilter(language)
+  /** @type {AuditCollectionContext} */
+  const context = {
+    reportingDate,
+    language,
+    languageProp: getLanguageFilter(language),
+    languageFormIds,
+    session
+  }
 
   // Read 'forms in draft without a live form' so far from previous day
-  let numOfFormsNotLive = await getNumberOfFormsInDraft(
+  const previousFormsNotLive = await getNumberOfFormsInDraft(
     subDays(reportingDate, 1),
     language,
     session
   )
 
-  // Draft created (for the first time)
-  const firstCreatedCursor = getAuditRecordsOfType(
+  const formsCreated = await collectFormsCreatedMetrics(context)
+  const formsFirstPublished = await collectFormsPublishedMetrics(context)
+
+  await saveTimelineMetric(context, 'n/a', {
+    metricName: FormMetricName.FormsInDraft,
+    metricValue: previousFormsNotLive + formsCreated - formsFirstPublished,
+    formStatus: FormStatus.Draft,
+    createdAt: reportingDate
+  })
+}
+
+/**
+ * Saves a timeline metric, adding the language property from the context
+ * @param {AuditCollectionContext} context
+ * @param {string} formId
+ * @param {Pick<FormTimelineMetric, 'formStatus' | 'metricName' | 'metricValue' | 'createdAt'>} metric
+ */
+async function saveTimelineMetric(context, formId, metric) {
+  const fullMetric = /** @type {FormTimelineMetric} */ ({
+    ...metric,
+    ...context.languageProp
+  })
+  await saveFormTimelineMetrics(formId, fullMetric, context.session)
+}
+
+/**
+ * Collects 'new forms created' metrics (drafts created for the first time)
+ * @param {AuditCollectionContext} context
+ * @returns {Promise<number>} the number of forms created
+ */
+async function collectFormsCreatedMetrics(context) {
+  const cursor = getAuditRecordsOfType(
     AuditEventMessageType.FORM_CREATED,
     undefined,
-    reportingDate,
-    languageFormIds?.draftIds,
-    session
+    context.reportingDate,
+    context.languageFormIds?.draftIds,
+    context.session
   )
-  for await (const created of firstCreatedCursor) {
-    const metric = /** @type {FormTimelineMetric} */ ({
+
+  let formsCreated = 0
+  for await (const created of cursor) {
+    await saveTimelineMetric(context, created.entityId, {
       formStatus: FormStatus.Draft,
       metricName: FormMetricName.NewFormsCreated,
       metricValue: 1,
-      createdAt: created.createdAt,
-      ...languageProp
+      createdAt: created.createdAt
     })
-    await saveFormTimelineMetrics(created.entityId, metric, session)
-
-    numOfFormsNotLive++
+    formsCreated++
   }
+  return formsCreated
+}
 
-  // Form published + time to publish
-  const publishCursor = getAuditRecordsOfType(
+/**
+ * Collects 'first published', 'time to publish' and 're-published' metrics
+ * @param {AuditCollectionContext} context
+ * @returns {Promise<number>} the number of forms published for the first time
+ */
+async function collectFormsPublishedMetrics(context) {
+  const { language, languageFormIds, session } = context
+  const cursor = getAuditRecordsOfType(
     AuditEventMessageType.FORM_LIVE_CREATED_FROM_DRAFT,
     undefined,
-    reportingDate,
+    context.reportingDate,
     languageFormIds?.draftIds,
     session,
     { createdAt: 1 } // Sort earliest first in case the first publish (and subsequent published) occur on the same day
   )
-  for await (const publish of publishCursor) {
-    // Check if first publish
+
+  let formsFirstPublished = 0
+  for await (const publish of cursor) {
     const firstPublish =
       !languageFormIds || languageFormIds.liveIds?.has(publish.entityId)
         ? await isFirstPublish(publish.entityId, language, session)
         : undefined
+
     if (firstPublish) {
-      // Time to first publish
-      numOfFormsNotLive--
-
-      const metricPublish = /** @type {FormTimelineMetric} */ ({
-        formStatus: FormStatus.Live,
-        metricName: FormMetricName.FormsFirstPublished,
-        metricValue: 1,
-        createdAt: publish.createdAt,
-        ...languageProp
-      })
-      await saveFormTimelineMetrics(publish.entityId, metricPublish, session)
-
-      const firstDraft =
-        !languageFormIds || languageFormIds.draftIds?.has(publish.entityId)
-          ? await getFirstDraft(publish.entityId, language, session)
-          : undefined
-      if (firstDraft) {
-        const metricTimeToPublish = /** @type {FormTimelineMetric} */ ({
-          formStatus: FormStatus.Live,
-          metricName: FormMetricName.TimeToPublish,
-          metricValue: differenceInDays(
-            publish.createdAt,
-            firstDraft.createdAt
-          ),
-          createdAt: publish.createdAt,
-          ...languageProp
-        })
-        await saveFormTimelineMetrics(
-          publish.entityId,
-          metricTimeToPublish,
-          session
-        )
-      }
+      await saveFirstPublishMetrics(context, publish)
+      formsFirstPublished++
     } else {
-      const metricPublish = /** @type {FormTimelineMetric} */ ({
+      await saveTimelineMetric(context, publish.entityId, {
         formStatus: FormStatus.Live,
         metricName: FormMetricName.FormsRePublished,
         metricValue: 1,
-        createdAt: publish.createdAt,
-        ...languageProp
+        createdAt: publish.createdAt
       })
-      await saveFormTimelineMetrics(publish.entityId, metricPublish, session)
     }
   }
-
-  const draftCount = /** @type {FormTimelineMetric} */ ({
-    metricName: FormMetricName.FormsInDraft,
-    metricValue: numOfFormsNotLive,
-    formStatus: FormStatus.Draft,
-    createdAt: reportingDate,
-    ...languageProp
-  })
-  await saveFormTimelineMetrics('n/a', draftCount, session)
+  return formsFirstPublished
 }
 
 /**
- * @import { ClientSession } from 'mongodb'
- * @import { FilterOptions, FormOverviewMetric, FormTimelineMetric } from '@defra/forms-model'
+ * Saves the 'first published' metric, plus 'time to publish' if the first draft can be found
+ * @param {AuditCollectionContext} context
+ * @param {WithId<AuditRecordInput>} publish - the publish audit record
+ */
+async function saveFirstPublishMetrics(context, publish) {
+  const { language, languageFormIds, session } = context
+
+  await saveTimelineMetric(context, publish.entityId, {
+    formStatus: FormStatus.Live,
+    metricName: FormMetricName.FormsFirstPublished,
+    metricValue: 1,
+    createdAt: publish.createdAt
+  })
+
+  const firstDraft =
+    !languageFormIds || languageFormIds.draftIds?.has(publish.entityId)
+      ? await getFirstDraft(publish.entityId, language, session)
+      : undefined
+
+  if (firstDraft) {
+    await saveTimelineMetric(context, publish.entityId, {
+      formStatus: FormStatus.Live,
+      metricName: FormMetricName.TimeToPublish,
+      metricValue: differenceInDays(publish.createdAt, firstDraft.createdAt),
+      createdAt: publish.createdAt
+    })
+  }
+}
+
+/**
+ * @import { ClientSession, WithId } from 'mongodb'
+ * @import { AuditRecordInput, FilterOptions, FormOverviewMetric, FormTimelineMetric } from '@defra/forms-model'
  */
