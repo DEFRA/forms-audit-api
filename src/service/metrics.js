@@ -42,6 +42,10 @@ import {
   collectCopyAnswersMetricsFromAudit
 } from '~/src/service/metrics-copy-answers.js'
 import {
+  allowedCopyPageMetricNames,
+  collectCopyPageMetricsFromAudit
+} from '~/src/service/metrics-copy-page.js'
+import {
   calcAverages,
   constructPeriodTimeslots,
   convertStringDateOnlyToMillis,
@@ -218,6 +222,12 @@ export async function collectMetrics(
       FunctionalAreaType.CopyAnswers,
       allowedCopyAnswersMetricNames,
       session
+    ),
+    await recalcFunctionalAreaMetrics(
+      reportEndDate,
+      FunctionalAreaType.CopyPage,
+      allowedCopyPageMetricNames,
+      session
     )
   ]
   await updateFunctionalAreaMetricTotals(
@@ -270,6 +280,7 @@ async function collectRelevantTimelineMetrics(
   // Functional areas
   await collectSigninMetricsFromAudit(reportDate, session)
   await collectCopyAnswersMetricsFromAudit(reportDate, session)
+  await collectCopyPageMetricsFromAudit(reportDate, session)
 }
 
 /**
@@ -403,6 +414,7 @@ export async function collectTimelineMetricsFromAudit(
   // Draft created (for the first time)
   const firstCreatedCursor = getAuditRecordsOfType(
     AuditEventMessageType.FORM_CREATED,
+    undefined,
     reportingDate,
     languageFormIds?.draftIds,
     session
@@ -423,6 +435,7 @@ export async function collectTimelineMetricsFromAudit(
   // Form published + time to publish
   const publishCursor = getAuditRecordsOfType(
     AuditEventMessageType.FORM_LIVE_CREATED_FROM_DRAFT,
+    undefined,
     reportingDate,
     languageFormIds?.draftIds,
     session,

@@ -1249,10 +1249,11 @@ describe('runMetricsCollectionJob', () => {
       expect(calls[2][0].href).toBe(
         'http://localhost:3002/report/timeline?date=2026-05-12T15:56:04.364Z&language=cy'
       )
-      expect(getAuditRecordsOfType).toHaveBeenCalledTimes(12)
+      expect(getAuditRecordsOfType).toHaveBeenCalledTimes(13)
       expect(getAuditRecordsOfType).toHaveBeenNthCalledWith(
         1,
         'FORM_CREATED',
+        undefined,
         new Date('2026-05-12T15:56:04.364Z'),
         undefined,
         expect.anything()
@@ -1260,6 +1261,7 @@ describe('runMetricsCollectionJob', () => {
       expect(getAuditRecordsOfType).toHaveBeenNthCalledWith(
         2,
         'FORM_LIVE_CREATED_FROM_DRAFT',
+        undefined,
         new Date('2026-05-12T15:56:04.364Z'),
         undefined,
         expect.anything(),
@@ -1268,6 +1270,7 @@ describe('runMetricsCollectionJob', () => {
       expect(getAuditRecordsOfType).toHaveBeenNthCalledWith(
         5,
         'IDENTITY_REGISTRATION',
+        undefined,
         new Date('2026-05-12T15:56:04.364Z'),
         undefined,
         expect.anything(),
@@ -1276,6 +1279,7 @@ describe('runMetricsCollectionJob', () => {
       expect(getAuditRecordsOfType).toHaveBeenNthCalledWith(
         3,
         'FORM_CREATED',
+        undefined,
         new Date('2026-05-12T15:56:04.364Z'),
         expect.anything(),
         expect.anything()
@@ -1283,10 +1287,20 @@ describe('runMetricsCollectionJob', () => {
       expect(getAuditRecordsOfType).toHaveBeenNthCalledWith(
         4,
         'FORM_LIVE_CREATED_FROM_DRAFT',
+        undefined,
         new Date('2026-05-12T15:56:04.364Z'),
         expect.anything(),
         expect.anything(),
         { createdAt: 1 } // Overrides sort option
+      )
+      expect(getAuditRecordsOfType).toHaveBeenNthCalledWith(
+        13,
+        'FORM_UPDATED',
+        'COPY_PAGE',
+        new Date('2026-05-12T15:56:04.364Z'),
+        undefined,
+        expect.anything(),
+        { createdAt: 1 }
       )
     })
 

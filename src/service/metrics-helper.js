@@ -1,6 +1,7 @@
 import {
   AuditEventMessageType,
   CopyAnswersMetricName,
+  CopyPageMetricName,
   FormMetricName,
   FormMetricType,
   FormStatus,
@@ -28,7 +29,7 @@ export const CalculationTypes = {
 }
 
 export const metricConfig =
-  /** @type { Partial<Record<FormMetricName | FunctionalAreaMetricName, { calculationType: string, valueFunc?: (snapshot: any) => number }>> } */ ({
+  /** @type { Partial<Record<FormMetricName | FunctionalAreaMetricName, { calculationType: string, valueFunc?: (snapshot: any) => number, countPerForm?: boolean }>> } */ ({
     [FormMetricName.NewFormsCreated]: {
       calculationType: CalculationTypes.AccumulationWithDrilldown
     },
@@ -55,10 +56,28 @@ export const metricConfig =
             ? 1
             : 0
           : -1
+    },
+    [CopyPageMetricName.CopyPage]: {
+      calculationType: CalculationTypes.Accumulation,
+      countPerForm: true
     }
   })
 
 export const metricDrilldownPeriods = ['last7Days', 'last30Days', 'allTime']
+
+/**
+ * @typedef {object} FormCount
+ * @property {string} formId - the form id
+ * @property {string} [formName] - the form name, if known
+ * @property {number} count - the metric count for the form
+ */
+
+/**
+ * @typedef {object} FormCountListsByPeriod
+ * @property {FormCount[]} last7Days - forms and counts in the last 7 days
+ * @property {FormCount[]} last30Days - forms and counts in the last 30 days
+ * @property {FormCount[]} allTime - forms and counts for all time
+ */
 
 /**
  * @typedef {object} CollectionJobResult
@@ -142,6 +161,15 @@ export function getMetricValueFunc(metricName) {
 }
 
 /**
+ * Whether the metric should also be counted per form (e.g. 'copy page')
+ * @param {FormMetricName | FunctionalAreaMetricName} metricName
+ * @returns {boolean}
+ */
+export function isCountedPerForm(metricName) {
+  return metricConfig[metricName]?.countPerForm ?? false
+}
+
+/**
  * @param {Record<string, number> | undefined} metricValues
  */
 export function createFormMap(metricValues) {
@@ -207,7 +235,7 @@ export function handleTimeslot(
 
 /**
  * @param {FormTimelineMetric} metric
- * @param { Record<string, { count?: number, details?: FormTimelineMetric[] }> | undefined } period
+ * @param { Record<string, { count?: number, details?: FormTimelineMetric[], countsPerForm?: Record<string, number> }> | undefined } period
  * @param {boolean} [drillDown]
  */
 export function updateMetricTotal(metric, period, drillDown) {
@@ -227,11 +255,32 @@ export function updateMetricTotal(metric, period, drillDown) {
   const details = drillDown
     ? [...(existingMetric?.details ?? []), mapToMinimal(metric)]
     : undefined
+  const countsPerForm = updateCountsPerForm(
+    metric,
+    existingMetric?.countsPerForm
+  )
 
   period[metricName] = {
     count: (existingMetric?.count ?? 0) + metric.metricValue,
-    ...(drillDown ? { details } : {})
+    ...(drillDown ? { details } : {}),
+    ...(countsPerForm ? { countsPerForm } : {})
   }
+}
+
+/**
+ * Adds the metric value to the per-form counts, for metrics configured to be counted per form (e.g. 'copy page')
+ * @param {FormTimelineMetric} metric
+ * @param { Record<string, number> | undefined } countsPerForm - existing counts per form, updated in place
+ * @returns { Record<string, number> | undefined } the updated counts, or undefined if the metric is not counted per form
+ */
+function updateCountsPerForm(metric, countsPerForm) {
+  if (!isCountedPerForm(metric.metricName) || !metric.formId) {
+    return countsPerForm
+  }
+
+  const counts = countsPerForm ?? {}
+  counts[metric.formId] = (counts[metric.formId] ?? 0) + metric.metricValue
+  return counts
 }
 
 /**
@@ -331,18 +380,21 @@ export function constructPeriodTimeslots(reportingDate) {
  * @param {FunctionalAreaMetricName} metricName
  * @param {Date} reportingDate
  * @param {ClientSession} session
+ * @param {FormDefinitionRequestType} [requestType]
  */
 export async function collectFunctionalAreaMetricsFromAuditByType(
   queryType,
   metricName,
   reportingDate,
-  session
+  session,
+  requestType
 ) {
   const calcType = getMetricCalcType(metricName)
 
   // Work through the audit records from earliest in the day to latest
   const cursor = getAuditRecordsOfType(
     queryType,
+    requestType,
     reportingDate,
     undefined,
     session,
@@ -510,7 +562,8 @@ export async function recalcFunctionalAreaMetrics(
 /** @type {Record<FunctionalAreaType, string>} */
 const FunctionalAreaFeatureMap = {
   [FunctionalAreaType.Signin]: 'no-metric-required',
-  [FunctionalAreaType.CopyAnswers]: 'Copy answers'
+  [FunctionalAreaType.CopyAnswers]: 'Copy answers',
+  [FunctionalAreaType.CopyPage]: 'Copy page'
 }
 
 /**
@@ -540,6 +593,19 @@ export async function generateFunctionalAreaReport(area) {
       totals
     })
 
+    // Per-form counts (for metrics like 'copy page' that aren't linked to a submission)
+    if (area === FunctionalAreaType.CopyPage) {
+      return {
+        totals,
+        overview: overviewFull,
+        formCounts: applyFormCountsForFunctionalArea(
+          totals,
+          CopyPageMetricName.CopyPage,
+          overview
+        )
+      }
+    }
+
     return {
       totals,
       overview: overviewFull
@@ -551,6 +617,7 @@ export async function generateFunctionalAreaReport(area) {
 
 /**
  * @param {{ overview: FormOverviewMetric[], totals: FunctionalAreaTotalsMetric}} metrics
+ * @returns {Omit<FormOverviewMetric, 'type' | 'updatedAt'>[]}
  */
 export function applySubmissionCountsForFunctionalArea(metrics) {
   // Create a map of certain counts per form for quicker lookups
@@ -561,13 +628,61 @@ export function applySubmissionCountsForFunctionalArea(metrics) {
     featureMetrics: metric.featureMetrics,
     summaryMetrics: metric.summaryMetrics,
     formId: metric.formId,
-    formName: metric.summaryMetrics.name,
+    formName: /** @type {string} */ (metric.summaryMetrics.name),
     formStatus: metric.formStatus,
     submissionsCount:
       (metric.formStatus === FormStatus.Live
         ? submissionCountsLive.get(metric.formId)
         : submissionCountsDraft.get(metric.formId)) ?? 0
   }))
+}
+
+/**
+ * Converts the stored per-form counts of a metric into lists of forms and counts for each period,
+ * ordered by highest count first
+ * @param {FunctionalAreaTotalsMetric} totals
+ * @param {FunctionalAreaMetricName} metricName - the metric counted per form
+ * @param {FormOverviewMetric[]} overview - used to look up form names
+ * @returns {FormCountListsByPeriod}
+ */
+export function applyFormCountsForFunctionalArea(totals, metricName, overview) {
+  /** @type {Map<string, string>} */
+  const formNames = new Map()
+  for (const form of overview) {
+    const name = form.summaryMetrics.name
+    if (typeof name === 'string' && !formNames.has(form.formId)) {
+      formNames.set(form.formId, name)
+    }
+  }
+
+  /**
+   * A period may not contain the metric at all (e.g. no events in that period)
+   * @param {Record<FunctionalAreaMetricName, FunctionalAreaTotalMetric> | undefined} period
+   * @returns {Record<string, number> | undefined}
+   */
+  const countsFor = (period) =>
+    period && metricName in period
+      ? period[metricName].countsPerForm
+      : undefined
+
+  /**
+   * @param {Record<string, number> | undefined} counts
+   * @returns {FormCount[]}
+   */
+  const toList = (counts) =>
+    Object.entries(counts ?? {})
+      .map(([formId, count]) => ({
+        formId,
+        formName: formNames.get(formId),
+        count
+      }))
+      .sort((a, b) => b.count - a.count)
+
+  return {
+    last7Days: toList(countsFor(totals.last7Days)),
+    last30Days: toList(countsFor(totals.last30Days)),
+    allTime: toList(countsFor(totals.allTime))
+  }
 }
 
 /**
@@ -692,5 +807,5 @@ export function emptyFunctionalAreaMetrics(area) {
 
 /**
  * @import { ClientSession, FindCursor, WithId } from 'mongodb'
- * @import { AuditRecordInput, FormOverviewMetric, FormTimelineMetric, FormTotalsMetric, FunctionalAreaMetricName, FunctionalAreaTimelineMetric, FunctionalAreaTotalsMetric } from '@defra/forms-model'
+ * @import { AuditRecordInput, FormDefinitionRequestType, FormOverviewMetric, FormTimelineMetric, FormTotalsMetric, FunctionalAreaMetricName, FunctionalAreaTimelineMetric, FunctionalAreaTotalMetric, FunctionalAreaTotalsMetric } from '@defra/forms-model'
  */

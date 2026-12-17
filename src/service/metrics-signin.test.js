@@ -100,6 +100,7 @@ describe('metrics-signin', () => {
         expect(getAuditRecordsOfType).toHaveBeenNthCalledWith(
           index + 1,
           eventType,
+          undefined,
           createdAt,
           undefined,
           session,

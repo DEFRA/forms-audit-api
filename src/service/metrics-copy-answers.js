@@ -10,7 +10,7 @@ export const allowedCopyAnswersMetricNames = Object.values(
 )
 
 /**
- * Collect 'copy answers'' metrics from audit events
+ * Collect 'copy answers' metrics from audit events
  * @param {Date} reportingDate
  * @param {ClientSession} session
  */
