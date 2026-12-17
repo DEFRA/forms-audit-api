@@ -553,6 +553,34 @@ const FunctionalAreaFeatureMap = {
 }
 
 /**
+ * Copy page is a designer action rather than a form feature, so forms are selected
+ * by whether they appear in the all-time copy page counts. A form can have both a draft
+ * and a live overview record: only the most recently updated one is kept, as just the
+ * form details (name, slug, organisation) are needed.
+ * @template {FormOverviewMetric} T
+ * @param {T[]} overview - overview metrics, sorted by most recently updated first
+ * @param {FunctionalAreaTotalsMetric} totals
+ * @returns {T[]}
+ */
+export function getFormsWithCopyPageActivity(overview, totals) {
+  const copyPageFormIds = new Set(
+    Object.keys(
+      totals.allTime?.[CopyPageMetricName.CopyPage]?.countsPerForm ?? {}
+    )
+  )
+
+  /** @type {Map<string, T>} */
+  const formsById = new Map()
+  for (const form of overview) {
+    if (copyPageFormIds.has(form.formId) && !formsById.has(form.formId)) {
+      formsById.set(form.formId, form)
+    }
+  }
+
+  return Array.from(formsById.values())
+}
+
+/**
  * Generates a report based on the stored metrics for sign-in activities
  * @param {FunctionalAreaType} area - The functional area sub-type for which to generate the report
  */
@@ -569,9 +597,12 @@ export async function generateFunctionalAreaReport(area) {
 
     const overview = await getAllOverviewMetrics({}, session).toArray()
 
-    const formsInFunctionalArea = overview.filter((form) =>
-      Object.keys(form.featureMetrics.features).includes(featureText)
-    )
+    const formsInFunctionalArea =
+      area === FunctionalAreaType.CopyPage
+        ? getFormsWithCopyPageActivity(overview, totals)
+        : overview.filter((form) =>
+            Object.keys(form.featureMetrics.features).includes(featureText)
+          )
 
     // Apply extra columns: submissionsCount
     const overviewFull = applySubmissionCountsForFunctionalArea({
