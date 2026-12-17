@@ -21,13 +21,11 @@ import {
 } from '~/src/repositories/metrics-repository.js'
 import {
   CalculationTypes,
-  applyFormCountsForFunctionalArea,
   applySubmissionCountsForFunctionalArea,
   calcAverages,
   collectFunctionalAreaMetricsFromAuditByType,
   constructPeriodTimeslots,
   createFormMap,
-  emptyFunctionalAreaMetrics,
   formatDateOnly,
   generateFunctionalAreaReport,
   getMetricCalcType,
@@ -1037,25 +1035,6 @@ describe('metrics-helper', () => {
     })
   })
 
-  describe('applyFormCountsForFunctionalArea', () => {
-    it('returns empty lists when there are no counts', () => {
-      const emptyTotals = emptyFunctionalAreaMetrics(
-        FunctionalAreaType.CopyPage
-      ).totals
-      expect(
-        applyFormCountsForFunctionalArea(
-          emptyTotals,
-          CopyPageMetricName.CopyPage,
-          []
-        )
-      ).toEqual({
-        last7Days: [],
-        last30Days: [],
-        allTime: []
-      })
-    })
-  })
-
   describe('generateFunctionalAreaReport', () => {
     const totals = /** @type {FunctionalAreaTotalsMetric} */ ({
       type: FormMetricType.FunctionalAreaTotalsMetric,
@@ -1115,7 +1094,7 @@ describe('metrics-helper', () => {
       expect(session.endSession).toHaveBeenCalled()
     })
 
-    it('returns copy page counts per form for each period, highest first', async () => {
+    it('returns copy page counts per form under each period of the totals', async () => {
       const overview = [
         {
           formId: 'form-a',
@@ -1170,19 +1149,12 @@ describe('metrics-helper', () => {
 
       expect(report).toEqual({
         totals: storedTotals,
-        overview: [],
-        formCounts: {
-          last7Days: [{ formId: 'form-b', formName: 'Form B', count: 1 }],
-          last30Days: [
-            { formId: 'form-b', formName: 'Form B', count: 2 },
-            { formId: 'form-a', formName: 'Form A', count: 1 }
-          ],
-          allTime: [
-            { formId: 'form-a', formName: 'Form A', count: 5 },
-            { formId: 'form-b', formName: 'Form B', count: 2 },
-            { formId: 'form-deleted', formName: undefined, count: 1 }
-          ]
-        }
+        overview: []
+      })
+      expect(report).not.toHaveProperty('formCounts')
+      expect(report.totals.last30Days?.[copyPage].countsPerForm).toEqual({
+        'form-a': 1,
+        'form-b': 2
       })
     })
 
