@@ -1,4 +1,5 @@
 import {
+  CopyFormMetricName,
   CopyPageMetricName,
   FormMetricType,
   FormStatus,
@@ -219,34 +220,59 @@ export async function recalcFunctionalAreaMetrics(
   return finalTotals
 }
 
-/** @type {Record<FunctionalAreaType, string>} */
+/**
+ * How the forms in each functional area are selected: by a form feature (featureText), or,
+ * for designer actions, by the forms that appear in the per-form counts of a metric (metricName)
+ * @type {Record<FunctionalAreaType, { featureText: string, metricName: FunctionalAreaMetricName | undefined }>}
+ */
 const FunctionalAreaFeatureMap = {
-  [FunctionalAreaType.Signin]: 'no-metric-required',
-  [FunctionalAreaType.CopyAnswers]: 'Copy answers',
-  [FunctionalAreaType.CopyPage]: 'Copy page'
+  [FunctionalAreaType.Signin]: {
+    featureText: 'no-metric-required',
+    metricName: undefined
+  },
+  [FunctionalAreaType.CopyAnswers]: {
+    featureText: 'Copy answers',
+    metricName: undefined
+  },
+  [FunctionalAreaType.CopyPage]: {
+    featureText: 'Copy page',
+    metricName: CopyPageMetricName.CopyPage
+  },
+  [FunctionalAreaType.CopyForm]: {
+    featureText: 'Copy form',
+    metricName: CopyFormMetricName.CopyForm
+  }
 }
 
 /**
- * Copy page is a designer action rather than a form feature, so forms are selected
- * by whether they appear in the all-time copy page counts. A form can have both a draft
+ * Designer actions (e.g. copy page, copy form) are not form features, so forms are selected
+ * by whether they appear in the all-time per-form counts of the metric. A form can have both a draft
  * and a live overview record: only the most recently updated one is kept, as just the
  * form details (name, slug, organisation) are needed.
  * @template {FormOverviewMetric} T
  * @param {T[]} overview - overview metrics, sorted by most recently updated first
  * @param {FunctionalAreaTotalsMetric} totals
+ * @param {FunctionalAreaMetricName} metricName - the metric holding the per-form counts
  * @returns {T[]}
  */
-export function getFormsWithCopyPageActivity(overview, totals) {
-  const copyPageFormIds = new Set(
-    Object.keys(
-      totals.allTime?.[CopyPageMetricName.CopyPage]?.countsPerForm ?? {}
+export function getFormsWithFunctionalAreaActivity(
+  overview,
+  totals,
+  metricName
+) {
+  // A metric has no entry until there has been activity for it
+  const allTime =
+    /** @type { Partial<Record<FunctionalAreaMetricName, FunctionalAreaTotalMetric>> | undefined } */ (
+      totals.allTime
     )
+  const activeFormIds = new Set(
+    Object.keys(allTime?.[metricName]?.countsPerForm ?? {})
   )
 
   /** @type {Map<string, T>} */
   const formsById = new Map()
   for (const form of overview) {
-    if (copyPageFormIds.has(form.formId) && !formsById.has(form.formId)) {
+    if (activeFormIds.has(form.formId) && !formsById.has(form.formId)) {
       formsById.set(form.formId, form)
     }
   }
@@ -255,13 +281,14 @@ export function getFormsWithCopyPageActivity(overview, totals) {
 }
 
 /**
- * Generates a report based on the stored metrics for sign-in activities
+ * Generates a report based on the stored metrics for a functional area
  * @param {FunctionalAreaType} area - The functional area sub-type for which to generate the report
  */
 export async function generateFunctionalAreaReport(area) {
   const session = client.startSession()
 
-  const featureText = FunctionalAreaFeatureMap[area]
+  const feature = FunctionalAreaFeatureMap[area]
+  const featureText = feature.featureText
 
   try {
     // Get summary tiles
@@ -271,14 +298,18 @@ export async function generateFunctionalAreaReport(area) {
 
     const overview = await getAllOverviewMetrics({}, session).toArray()
 
-    const formsInFunctionalArea =
-      area === FunctionalAreaType.CopyPage
-        ? getFormsWithCopyPageActivity(overview, totals)
-        : overview.filter((form) =>
-            Object.keys(form.featureMetrics.features).includes(featureText)
-          )
+    const functionalAreaMetricName = feature.metricName
+    const formsInFunctionalArea = functionalAreaMetricName
+      ? getFormsWithFunctionalAreaActivity(
+          overview,
+          totals,
+          functionalAreaMetricName
+        )
+      : overview.filter((form) =>
+          Object.keys(form.featureMetrics.features).includes(featureText)
+        )
 
-    // Apply extra columns: submissionsCount
+    // Apply extra columns: submissionsCount + form details
     const overviewFull = applySubmissionCountsForFunctionalArea({
       overview: formsInFunctionalArea,
       totals
@@ -317,5 +348,5 @@ export function applySubmissionCountsForFunctionalArea(metrics) {
 
 /**
  * @import { ClientSession, FindCursor, WithId } from 'mongodb'
- * @import { AuditEventMessageType, AuditRecordInput, FormDefinitionRequestType, FormOverviewMetric, FunctionalAreaMetricName, FunctionalAreaTimelineMetric, FunctionalAreaTotalsMetric } from '@defra/forms-model'
+ * @import { AuditEventMessageType, AuditRecordInput, FormDefinitionRequestType, FormOverviewMetric, FunctionalAreaMetricName, FunctionalAreaTimelineMetric, FunctionalAreaTotalMetric, FunctionalAreaTotalsMetric } from '@defra/forms-model'
  */
