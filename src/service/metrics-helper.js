@@ -1,6 +1,7 @@
 import {
   AuditEventMessageType,
   CopyAnswersMetricName,
+  CopyFormMetricName,
   CopyPageMetricName,
   FormMetricName,
   FormMetricType,
@@ -18,7 +19,7 @@ export const CalculationTypes = {
 }
 
 export const metricConfig =
-  /** @type { Partial<Record<FormMetricName | FunctionalAreaMetricName, { calculationType: string, valueFunc?: (snapshot: any) => number, countPerForm?: boolean }>> } */ ({
+  /** @type { Partial<Record<FormMetricName | FunctionalAreaMetricName, { calculationType: string, valueFunc?: (snapshot: any) => number, countPerForm?: boolean, formIdProperty?: string }>> } */ ({
     [FormMetricName.NewFormsCreated]: {
       calculationType: CalculationTypes.AccumulationWithDrilldown
     },
@@ -49,6 +50,12 @@ export const metricConfig =
     [CopyPageMetricName.CopyPage]: {
       calculationType: CalculationTypes.Accumulation,
       countPerForm: true
+    },
+    [CopyFormMetricName.CopyForm]: {
+      calculationType: CalculationTypes.Accumulation,
+      countPerForm: true,
+      // Count against the form that was copied, not the new copy
+      formIdProperty: 'sourceFormId'
     }
   })
 
@@ -142,6 +149,23 @@ export function getMetricValueFunc(metricName) {
  */
 export function isCountedPerForm(metricName) {
   return metricConfig[metricName]?.countPerForm ?? false
+}
+
+/**
+ * Gets the id of the form the metric relates to from an audit record. This is
+ * 'formId' unless the metric is configured to use another property (e.g. 'copy form'
+ * counts against the source form)
+ * @param {FormMetricName | FunctionalAreaMetricName} metricName
+ * @param {AuditRecordInput} auditRecord
+ * @returns { string | undefined }
+ */
+export function getMetricFormId(metricName, auditRecord) {
+  const formIdProperty = metricConfig[metricName]?.formIdProperty ?? 'formId'
+  const data = /** @type { Record<string, unknown> | undefined } */ (
+    auditRecord.data
+  )
+  const formId = data?.[formIdProperty]
+  return typeof formId === 'string' ? formId : undefined
 }
 
 /**
@@ -253,5 +277,5 @@ export function emptyFunctionalAreaMetrics(area) {
 }
 
 /**
- * @import { FormOverviewMetric, FormTimelineMetric, FormTotalsMetric, FunctionalAreaMetricName, FunctionalAreaTimelineMetric, FunctionalAreaTotalsMetric, FunctionalAreaType } from '@defra/forms-model'
+ * @import { AuditRecordInput, FormOverviewMetric, FormTimelineMetric, FormTotalsMetric, FunctionalAreaMetricName, FunctionalAreaTimelineMetric, FunctionalAreaTotalsMetric, FunctionalAreaType } from '@defra/forms-model'
  */
