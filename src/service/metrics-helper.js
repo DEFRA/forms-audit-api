@@ -1,6 +1,7 @@
 import {
   AuditEventMessageType,
   CopyAnswersMetricName,
+  CopyFormMetricName,
   CopyPageMetricName,
   FormMetricName,
   FormMetricType,
@@ -18,7 +19,7 @@ export const CalculationTypes = {
 }
 
 export const metricConfig =
-  /** @type { Partial<Record<FormMetricName | FunctionalAreaMetricName, { calculationType: string, valueFunc?: (snapshot: any) => number, countPerForm?: boolean }>> } */ ({
+  /** @type { Partial<Record<FormMetricName | FunctionalAreaMetricName, { calculationType: string, valueFunc?: (snapshot: any) => number, countPerForm?: boolean, formIdProperty?: string, formStatusProperty?: string }>> } */ ({
     [FormMetricName.NewFormsCreated]: {
       calculationType: CalculationTypes.AccumulationWithDrilldown
     },
@@ -49,6 +50,13 @@ export const metricConfig =
     [CopyPageMetricName.CopyPage]: {
       calculationType: CalculationTypes.Accumulation,
       countPerForm: true
+    },
+    [CopyFormMetricName.CopyForm]: {
+      calculationType: CalculationTypes.Accumulation,
+      countPerForm: true,
+      // Count against the form that was copied (and its status), not the new copy
+      formIdProperty: 'sourceFormId',
+      formStatusProperty: 'sourceStatus'
     }
   })
 
@@ -142,6 +150,49 @@ export function getMetricValueFunc(metricName) {
  */
 export function isCountedPerForm(metricName) {
   return metricConfig[metricName]?.countPerForm ?? false
+}
+
+/**
+ * Gets the id of the form the metric relates to from an audit record. This is
+ * 'formId' unless the metric is configured to use another property (e.g. 'copy form'
+ * counts against the source form)
+ * @param {FormMetricName | FunctionalAreaMetricName} metricName
+ * @param {AuditRecordInput} auditRecord
+ * @returns { string | undefined }
+ */
+export function getMetricFormId(metricName, auditRecord) {
+  const formIdProperty = metricConfig[metricName]?.formIdProperty ?? 'formId'
+  return getAuditDataString(auditRecord, formIdProperty)
+}
+
+/**
+ * Gets the status of the form the metric relates to from an audit record, for metrics
+ * configured with a status property (e.g. 'copy form' uses the status of the source form)
+ * @param {FormMetricName | FunctionalAreaMetricName} metricName
+ * @param {AuditRecordInput} auditRecord
+ * @returns { FormStatus | undefined }
+ */
+export function getMetricFormStatus(metricName, auditRecord) {
+  const formStatusProperty = metricConfig[metricName]?.formStatusProperty
+  if (!formStatusProperty) {
+    return undefined
+  }
+
+  const formStatus = getAuditDataString(auditRecord, formStatusProperty)
+  return Object.values(FormStatus).find((status) => status === formStatus)
+}
+
+/**
+ * @param {AuditRecordInput} auditRecord
+ * @param {string} property
+ * @returns { string | undefined } the value of the property in the audit record data, if it's a string
+ */
+function getAuditDataString(auditRecord, property) {
+  const data = /** @type { Record<string, unknown> | undefined } */ (
+    auditRecord.data
+  )
+  const value = data?.[property]
+  return typeof value === 'string' ? value : undefined
 }
 
 /**
@@ -253,5 +304,5 @@ export function emptyFunctionalAreaMetrics(area) {
 }
 
 /**
- * @import { FormOverviewMetric, FormTimelineMetric, FormTotalsMetric, FunctionalAreaMetricName, FunctionalAreaTimelineMetric, FunctionalAreaTotalsMetric, FunctionalAreaType } from '@defra/forms-model'
+ * @import { AuditRecordInput, FormOverviewMetric, FormTimelineMetric, FormTotalsMetric, FunctionalAreaMetricName, FunctionalAreaTimelineMetric, FunctionalAreaTotalsMetric, FunctionalAreaType } from '@defra/forms-model'
  */
