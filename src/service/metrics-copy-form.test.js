@@ -1,4 +1,8 @@
-import { AuditEventMessageType, CopyFormMetricName } from '@defra/forms-model'
+import {
+  AuditEventMessageType,
+  CopyFormMetricName,
+  FormStatus
+} from '@defra/forms-model'
 
 import { getAuditRecordsOfType } from '~/src/repositories/audit-record-repository.js'
 import { saveFunctionalAreaTimelineMetrics } from '~/src/repositories/metrics-func-area-repository.js'
@@ -71,18 +75,26 @@ describe('metrics-copy-form', () => {
       expect(saveFunctionalAreaTimelineMetrics).not.toHaveBeenCalled()
     })
 
-    it('saves a copy form timeline metric against the source form for each audit record', async () => {
+    it('saves a copy form timeline metric against the source form and its status for each audit record', async () => {
       const firstCopy = new Date('2026-05-01T09:00:00.000Z')
       const secondCopy = new Date('2026-05-01T11:00:00.000Z')
       jest.mocked(getAuditRecordsOfType).mockReturnValue(
         createAsyncIterator([
           {
             createdAt: firstCopy,
-            data: { formId: 'new-form-1', sourceFormId: 'source-form' }
+            data: {
+              formId: 'new-form-1',
+              sourceFormId: 'source-form',
+              sourceStatus: FormStatus.Live
+            }
           },
           {
             createdAt: secondCopy,
-            data: { formId: 'new-form-2', sourceFormId: 'other-source-form' }
+            data: {
+              formId: 'new-form-2',
+              sourceFormId: 'other-source-form',
+              sourceStatus: FormStatus.Draft
+            }
           }
         ])
       )
@@ -99,7 +111,8 @@ describe('metrics-copy-form', () => {
           metricName: CopyFormMetricName.CopyForm,
           metricValue: 1,
           createdAt: firstCopy,
-          formId: 'source-form'
+          formId: 'source-form',
+          formStatus: FormStatus.Live
         },
         session
       )
@@ -109,7 +122,8 @@ describe('metrics-copy-form', () => {
           metricName: CopyFormMetricName.CopyForm,
           metricValue: 1,
           createdAt: secondCopy,
-          formId: 'other-source-form'
+          formId: 'other-source-form',
+          formStatus: FormStatus.Draft
         },
         session
       )

@@ -34,6 +34,7 @@ import {
   formatDateOnly,
   getMetricCalcType,
   getMetricFormId,
+  getMetricFormStatus,
   isCountedPerForm,
   isDraftSubmission,
   isLiveSubmission,
@@ -758,6 +759,69 @@ describe('metrics-helper', () => {
       expect(totals.draftSubmissions).toEqual({})
     })
 
+    it('splits copy form counts per form by source form status', async () => {
+      const metricName = CopyFormMetricName.CopyForm
+      const cursor = /** @type {FindCursor<WithId<FormTimelineMetric>>} */ (
+        /** @type {unknown} */ (
+          createAsyncIterator([
+            {
+              metricName,
+              formId: 'form-a',
+              formStatus: FormStatus.Live,
+              metricValue: 1,
+              createdAt: new Date('2026-03-01T10:00:00Z')
+            },
+            {
+              metricName,
+              formId: 'form-a',
+              formStatus: FormStatus.Draft,
+              metricValue: 1,
+              createdAt: new Date('2026-05-08T10:00:00Z')
+            },
+            {
+              metricName,
+              formId: 'form-a',
+              formStatus: FormStatus.Live,
+              metricValue: 1,
+              createdAt: new Date('2026-05-09T10:00:00Z')
+            },
+            {
+              metricName,
+              formId: 'form-b',
+              formStatus: FormStatus.Live,
+              metricValue: 1,
+              createdAt: new Date('2026-05-09T11:00:00Z')
+            }
+          ])
+        )
+      )
+      jest.mocked(getAllTimelineMetrics).mockReturnValue(cursor)
+
+      const totals = await recalcFunctionalAreaMetrics(
+        new Date('2026-05-10T12:00:00.000Z'),
+        FunctionalAreaType.CopyForm,
+        Object.values(CopyFormMetricName),
+        session
+      )
+
+      expect(totals.last7Days?.[metricName]).toEqual({
+        count: 3,
+        countsPerForm: { 'form-a': 2, 'form-b': 1 },
+        countsPerFormStatus: {
+          'form-a': { [FormStatus.Draft]: 1, [FormStatus.Live]: 1 },
+          'form-b': { [FormStatus.Live]: 1 }
+        }
+      })
+      expect(totals.allTime?.[metricName]).toEqual({
+        count: 4,
+        countsPerForm: { 'form-a': 3, 'form-b': 1 },
+        countsPerFormStatus: {
+          'form-a': { [FormStatus.Draft]: 1, [FormStatus.Live]: 2 },
+          'form-b': { [FormStatus.Live]: 1 }
+        }
+      })
+    })
+
     it('does not add per-form counts for metrics that are not counted per form', async () => {
       const cursor = /** @type {FindCursor<WithId<FormTimelineMetric>>} */ (
         /** @type {unknown} */ (
@@ -1107,6 +1171,44 @@ describe('metrics-helper', () => {
       )
       expect(
         getMetricFormId(CopyFormMetricName.CopyForm, noData)
+      ).toBeUndefined()
+    })
+  })
+
+  describe('getMetricFormStatus', () => {
+    /**
+     * @param {object} data
+     */
+    const toAuditRecord = (data) =>
+      /** @type {AuditRecordInput} */ (/** @type {unknown} */ ({ data }))
+
+    it('uses the source form status for copy form', () => {
+      expect(
+        getMetricFormStatus(
+          CopyFormMetricName.CopyForm,
+          toAuditRecord({ sourceStatus: FormStatus.Live })
+        )
+      ).toBe(FormStatus.Live)
+    })
+
+    it('returns undefined for metrics without a status property', () => {
+      expect(
+        getMetricFormStatus(
+          CopyPageMetricName.CopyPage,
+          toAuditRecord({ sourceStatus: FormStatus.Live })
+        )
+      ).toBeUndefined()
+    })
+
+    it('returns undefined when the status is missing or not a form status', () => {
+      expect(
+        getMetricFormStatus(CopyFormMetricName.CopyForm, toAuditRecord({}))
+      ).toBeUndefined()
+      expect(
+        getMetricFormStatus(
+          CopyFormMetricName.CopyForm,
+          toAuditRecord({ sourceStatus: 'archived' })
+        )
       ).toBeUndefined()
     })
   })

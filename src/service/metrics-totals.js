@@ -61,7 +61,11 @@ export function handleTimeslot(
 }
 
 /**
- * @typedef {Record<string, { count?: number, details?: FormTimelineMetric[], countsPerForm?: Record<string, number> }>} AccumulationPeriod
+ * @typedef {Record<string, Partial<Record<FormStatus, number>>>} CountsPerFormStatus
+ */
+
+/**
+ * @typedef {Record<string, { count?: number, details?: FormTimelineMetric[], countsPerForm?: Record<string, number>, countsPerFormStatus?: CountsPerFormStatus }>} AccumulationPeriod
  */
 
 /**
@@ -98,11 +102,16 @@ export function updateMetricTotal(metric, period, drillDown) {
     metric,
     existingMetric?.countsPerForm
   )
+  const countsPerFormStatus = updateCountsPerFormStatus(
+    metric,
+    existingMetric?.countsPerFormStatus
+  )
 
   period[metricName] = {
     count: (existingMetric?.count ?? 0) + metric.metricValue,
     ...(drillDown ? { details } : {}),
-    ...(countsPerForm ? { countsPerForm } : {})
+    ...(countsPerForm ? { countsPerForm } : {}),
+    ...(countsPerFormStatus ? { countsPerFormStatus } : {})
   }
 }
 
@@ -119,6 +128,27 @@ function updateCountsPerForm(metric, countsPerForm) {
 
   const counts = countsPerForm ?? {}
   counts[metric.formId] = (counts[metric.formId] ?? 0) + metric.metricValue
+  return counts
+}
+
+/**
+ * Adds the metric value to the per-form counts split by form status, for metrics counted per form
+ * that carry a status (e.g. 'copy form', where it's the status of the source form)
+ * @param {FormTimelineMetric} metric
+ * @param { CountsPerFormStatus | undefined } countsPerFormStatus - existing counts, updated in place
+ * @returns { CountsPerFormStatus | undefined } the updated counts, or undefined if the metric has no form status
+ */
+function updateCountsPerFormStatus(metric, countsPerFormStatus) {
+  const { formId, formStatus } =
+    /** @type {{ formId?: string, formStatus?: FormStatus }} */ (metric)
+  if (!isCountedPerForm(metric.metricName) || !formId || !formStatus) {
+    return countsPerFormStatus
+  }
+
+  const counts = countsPerFormStatus ?? {}
+  const formCounts = counts[formId] ?? {}
+  formCounts[formStatus] = (formCounts[formStatus] ?? 0) + metric.metricValue
+  counts[formId] = formCounts
   return counts
 }
 

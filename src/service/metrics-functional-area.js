@@ -25,6 +25,7 @@ import {
   emptyFunctionalAreaMetrics,
   getMetricCalcType,
   getMetricFormId,
+  getMetricFormStatus,
   getMetricValueFunc,
   isSubmission
 } from '~/src/service/metrics-helper.js'
@@ -80,11 +81,13 @@ async function processNonSnapshotMetric(cursor, metricName, session) {
   // Non-snapshot metrics can be cycled through with no special processing
   for await (const created of cursor) {
     const formId = getMetricFormId(metricName, created)
+    const formStatus = getMetricFormStatus(metricName, created)
     const metric = /** @type {FunctionalAreaTimelineMetric} */ ({
       metricName,
       metricValue: 1,
       createdAt: created.createdAt,
-      ...(formId ? { formId } : {})
+      ...(formId ? { formId } : {}),
+      ...(formStatus ? { formStatus } : {})
     })
     await saveFunctionalAreaTimelineMetrics(metric, session)
   }
