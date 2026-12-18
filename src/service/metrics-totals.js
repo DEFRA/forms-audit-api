@@ -65,7 +65,11 @@ export function handleTimeslot(
  */
 
 /**
- * @typedef {Record<string, { count?: number, details?: FormTimelineMetric[], countsPerForm?: Record<string, number>, countsPerFormStatus?: CountsPerFormStatus }>} AccumulationPeriod
+ * @typedef {{ count?: number, details?: FormTimelineMetric[], countsPerForm?: Record<string, number>, countsPerFormStatus?: CountsPerFormStatus }} AccumulationTotal
+ */
+
+/**
+ * @typedef {Record<string, AccumulationTotal>} AccumulationPeriod
  */
 
 /**
@@ -90,26 +94,55 @@ export function updateMetricTotal(metric, period, drillDown) {
     return
   }
 
-  const metricName = metric.metricName
-  const existingMetric =
-    metricName in period && 'count' in period[metricName]
-      ? period[metricName]
-      : undefined
-  const details = drillDown
-    ? [...(existingMetric?.details ?? []), mapToMinimal(metric)]
+  const existingTotal = getExistingTotal(period, metric.metricName)
+
+  period[metric.metricName] = {
+    count: (existingTotal?.count ?? 0) + metric.metricValue,
+    ...getDrilldownDetails(metric, existingTotal, drillDown),
+    ...getPerFormCounts(metric, existingTotal)
+  }
+}
+
+/**
+ * @param {AccumulationPeriod} period
+ * @param {string} metricName
+ * @returns { AccumulationTotal | undefined } the total so far for the metric, if there is one
+ */
+function getExistingTotal(period, metricName) {
+  return metricName in period && 'count' in period[metricName]
+    ? period[metricName]
     : undefined
+}
+
+/**
+ * @param {FormTimelineMetric} metric
+ * @param { AccumulationTotal | undefined } existingTotal
+ * @param {boolean} [drillDown]
+ * @returns { Pick<AccumulationTotal, 'details'> } the drilldown details with the metric added, or nothing if not drilling down
+ */
+function getDrilldownDetails(metric, existingTotal, drillDown) {
+  if (!drillDown) {
+    return {}
+  }
+  return { details: [...(existingTotal?.details ?? []), mapToMinimal(metric)] }
+}
+
+/**
+ * @param {FormTimelineMetric} metric
+ * @param { AccumulationTotal | undefined } existingTotal
+ * @returns { Pick<AccumulationTotal, 'countsPerForm' | 'countsPerFormStatus'> } the per-form counts with the metric added, omitting any that don't apply
+ */
+function getPerFormCounts(metric, existingTotal) {
   const countsPerForm = updateCountsPerForm(
     metric,
-    existingMetric?.countsPerForm
+    existingTotal?.countsPerForm
   )
   const countsPerFormStatus = updateCountsPerFormStatus(
     metric,
-    existingMetric?.countsPerFormStatus
+    existingTotal?.countsPerFormStatus
   )
 
-  period[metricName] = {
-    count: (existingMetric?.count ?? 0) + metric.metricValue,
-    ...(drillDown ? { details } : {}),
+  return {
     ...(countsPerForm ? { countsPerForm } : {}),
     ...(countsPerFormStatus ? { countsPerFormStatus } : {})
   }
