@@ -3,14 +3,14 @@ import {
   CopyAnswersMetricName
 } from '@defra/forms-model'
 
-import { collectFunctionalAreaMetricsFromAuditByType } from '~/src/service/metrics-helper.js'
+import { collectFunctionalAreaMetricsFromAuditByType } from '~/src/service/metrics-functional-area.js'
 
 export const allowedCopyAnswersMetricNames = Object.values(
   CopyAnswersMetricName
 )
 
 /**
- * Collect 'copy answers'' metrics from audit events
+ * Collect 'copy answers' metrics from audit events
  * @param {Date} reportingDate
  * @param {ClientSession} session
  */

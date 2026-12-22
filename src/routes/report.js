@@ -2,15 +2,17 @@ import { FormMetricName, FunctionalAreaType, Scopes } from '@defra/forms-model'
 import Joi from 'joi'
 
 import { WELSH } from '~/src/constants.js'
-import { generateFunctionalAreaReport } from '~/src/service/metrics-helper.js'
+import { generateFunctionalAreaReport } from '~/src/service/metrics-functional-area.js'
 import { runMetricsCollectionJob } from '~/src/service/metrics-job.js'
-import { generateSubmissionsReport } from '~/src/service/metrics-submissions.js'
 import {
-  EARLIEST_REPORT_DATE_AS_STRING,
-  clearMetricsDatabase,
   generateDrilldownReport,
   generateReport,
   generateReportForForm
+} from '~/src/service/metrics-report.js'
+import { generateSubmissionsReport } from '~/src/service/metrics-submissions.js'
+import {
+  EARLIEST_REPORT_DATE_AS_STRING,
+  clearMetricsDatabase
 } from '~/src/service/metrics.js'
 
 const HTTP_OK = 200

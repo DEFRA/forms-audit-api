@@ -19,19 +19,17 @@ import {
 } from '~/src/mongo.js'
 import { saveFunctionalAreaTimelineMetrics } from '~/src/repositories/metrics-func-area-repository.js'
 import { saveFormTimelineMetrics } from '~/src/repositories/metrics-repository.js'
+import { collectTimelineMetricsFromAudit } from '~/src/service/metrics-collector.js'
 import {
   allowedCopyAnswersMetricNames,
   collectCopyAnswersMetricsFromAudit
 } from '~/src/service/metrics-copy-answers.js'
-import { recalcFunctionalAreaMetrics } from '~/src/service/metrics-helper.js'
+import { recalcFunctionalAreaMetrics } from '~/src/service/metrics-functional-area.js'
+import { recalcFormMetrics } from '~/src/service/metrics-report.js'
 import {
-  collectSigninMetricsFromAudit,
-  recalcSigninMetrics
+  allowedSigninMetricNames,
+  collectSigninMetricsFromAudit
 } from '~/src/service/metrics-signin.js'
-import {
-  collectTimelineMetricsFromAudit,
-  recalcFormMetrics
-} from '~/src/service/metrics.js'
 
 describe('metrics reporting periods with MongoDB', () => {
   /** @type {MongoMemoryServer | undefined} */
@@ -325,8 +323,10 @@ describe('metrics reporting periods with MongoDB', () => {
   })
 
   it('assigns sign-in events on both sides of each boundary without overlap', async () => {
-    const totals = await recalcSigninMetrics(
+    const totals = await recalcFunctionalAreaMetrics(
       new Date(2026, 5, 30, 12),
+      FunctionalAreaType.Signin,
+      allowedSigninMetricNames,
       getSession()
     )
     const periods = [

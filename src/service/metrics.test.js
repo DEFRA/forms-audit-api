@@ -25,24 +25,25 @@ import {
   saveFormTimelineMetrics
 } from '~/src/repositories/metrics-repository.js'
 import {
-  setMetricTotal,
-  updateMetricAverage,
-  updateMetricTotal
-} from '~/src/service/metrics-helper.js'
+  collectManagerOverviewMetrics,
+  collectTimelineMetrics,
+  collectTimelineMetricsFromAudit,
+  getOverviewMetricsForForms
+} from '~/src/service/metrics-collector.js'
 import { runMetricsCollectionJob } from '~/src/service/metrics-job.js'
 import {
   applyExtraColumns,
-  clearMetricsDatabase,
-  collectManagerOverviewMetrics,
-  collectMetrics,
-  collectTimelineMetrics,
-  collectTimelineMetricsFromAudit,
   generateDrilldownReport,
   generateReport,
   generateReportForForm,
-  getOverviewMetricsForForms,
   recalcFormMetrics
-} from '~/src/service/metrics.js'
+} from '~/src/service/metrics-report.js'
+import {
+  setMetricTotal,
+  updateMetricAverage,
+  updateMetricTotal
+} from '~/src/service/metrics-totals.js'
+import { clearMetricsDatabase, collectMetrics } from '~/src/service/metrics.js'
 
 jest.mock('~/src/lib/fetch.js')
 jest.mock('~/src/repositories/metrics-repository.js')
@@ -1249,10 +1250,11 @@ describe('runMetricsCollectionJob', () => {
       expect(calls[2][0].href).toBe(
         'http://localhost:3002/report/timeline?date=2026-05-12T15:56:04.364Z&language=cy'
       )
-      expect(getAuditRecordsOfType).toHaveBeenCalledTimes(14)
+      expect(getAuditRecordsOfType).toHaveBeenCalledTimes(16)
       expect(getAuditRecordsOfType).toHaveBeenNthCalledWith(
         1,
         'FORM_CREATED',
+        undefined,
         new Date('2026-05-12T15:56:04.364Z'),
         undefined,
         expect.anything()
@@ -1260,6 +1262,7 @@ describe('runMetricsCollectionJob', () => {
       expect(getAuditRecordsOfType).toHaveBeenNthCalledWith(
         2,
         'FORM_LIVE_CREATED_FROM_DRAFT',
+        undefined,
         new Date('2026-05-12T15:56:04.364Z'),
         undefined,
         expect.anything(),
@@ -1268,6 +1271,7 @@ describe('runMetricsCollectionJob', () => {
       expect(getAuditRecordsOfType).toHaveBeenNthCalledWith(
         5,
         'IDENTITY_REGISTRATION',
+        undefined,
         new Date('2026-05-12T15:56:04.364Z'),
         undefined,
         expect.anything(),
@@ -1276,6 +1280,7 @@ describe('runMetricsCollectionJob', () => {
       expect(getAuditRecordsOfType).toHaveBeenNthCalledWith(
         3,
         'FORM_CREATED',
+        undefined,
         new Date('2026-05-12T15:56:04.364Z'),
         expect.anything(),
         expect.anything()
@@ -1283,10 +1288,29 @@ describe('runMetricsCollectionJob', () => {
       expect(getAuditRecordsOfType).toHaveBeenNthCalledWith(
         4,
         'FORM_LIVE_CREATED_FROM_DRAFT',
+        undefined,
         new Date('2026-05-12T15:56:04.364Z'),
         expect.anything(),
         expect.anything(),
         { createdAt: 1 } // Overrides sort option
+      )
+      expect(getAuditRecordsOfType).toHaveBeenNthCalledWith(
+        15,
+        'FORM_UPDATED',
+        'COPY_PAGE',
+        new Date('2026-05-12T15:56:04.364Z'),
+        undefined,
+        expect.anything(),
+        { createdAt: 1 }
+      )
+      expect(getAuditRecordsOfType).toHaveBeenNthCalledWith(
+        16,
+        'FORM_COPIED',
+        undefined,
+        new Date('2026-05-12T15:56:04.364Z'),
+        undefined,
+        expect.anything(),
+        { createdAt: 1 }
       )
     })
 
