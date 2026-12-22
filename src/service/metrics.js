@@ -21,6 +21,10 @@ import {
   collectCopyAnswersMetricsFromAudit
 } from '~/src/service/metrics-copy-answers.js'
 import {
+  allowedCopyFormMetricNames,
+  collectCopyFormMetricsFromAudit
+} from '~/src/service/metrics-copy-form.js'
+import {
   allowedCopyPageMetricNames,
   collectCopyPageMetricsFromAudit
 } from '~/src/service/metrics-copy-page.js'
@@ -190,6 +194,12 @@ export async function collectMetrics(
       FunctionalAreaType.CopyPage,
       allowedCopyPageMetricNames,
       session
+    ),
+    await recalcFunctionalAreaMetrics(
+      reportEndDate,
+      FunctionalAreaType.CopyForm,
+      allowedCopyFormMetricNames,
+      session
     )
   ]
   await updateFunctionalAreaMetricTotals(
@@ -243,6 +253,7 @@ async function collectRelevantTimelineMetrics(
   await collectSigninMetricsFromAudit(reportDate, session)
   await collectCopyAnswersMetricsFromAudit(reportDate, session)
   await collectCopyPageMetricsFromAudit(reportDate, session)
+  await collectCopyFormMetricsFromAudit(reportDate, session)
 }
 
 /**
